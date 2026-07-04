@@ -44,7 +44,8 @@ async function currentWorkerForNav(req, res) {
 
 app.get('/', async (req, res) => {
   const { user } = await getRequestContext(req, res);
-  res.redirect(user ? '/dashboard' : '/login');
+  if (user) return res.redirect('/dashboard');
+  res.render('home');
 });
 
 app.get('/about', async (req, res) => {

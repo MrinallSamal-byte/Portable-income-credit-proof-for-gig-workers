@@ -1,12 +1,20 @@
 <%- include('partials/header', { title: 'Verify report' }) %>
 
+<span class="eyebrow">Verification</span>
 <h1>Report verification</h1>
 
-<div class="card">
-  <p>Report ID: <code><%= result.report.id %></code></p>
-  <p>Worker: <%= result.canonicalRecord.worker.name %></p>
-  <p>Stored SHA-256: <code><%= result.report.hash %></code></p>
+<% const allGood = result.hashMatchesStoredRecord && (result.sourceRecordsUnchanged !== false); %>
+<div class="stamp <%= allGood ? '' : 'stamp-fail' %>">
+  <%= allGood ? '✓ Record intact' : '✗ Tampering detected' %>
 </div>
+
+<div class="card">
+  <p>Report ID <code><%= result.report.id %></code></p>
+  <p>Worker <strong><%= result.canonicalRecord.worker.name %></strong></p>
+  <p class="hash">SHA-256 <code><%= result.report.hash %></code></p>
+</div>
+
+<h2>What we checked</h2>
 
 <p class="<%= result.hashMatchesStoredRecord ? 'ok' : 'error' %>">
   <%= result.hashMatchesStoredRecord ? '✓ Report record matches its stored hash.' : '✗ Report record does not match its stored hash — it may have been altered.' %>

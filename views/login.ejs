@@ -1,5 +1,6 @@
 <%- include('partials/header', { title: 'Sign in' }) %>
 
+<span class="eyebrow">Step 1 of 2</span>
 <h1>Sign in</h1>
 <p class="lede">Enter your email — we'll send you a one-time code, no password needed.</p>
 
@@ -9,9 +10,11 @@
 
 <form method="post" action="/login" class="card">
   <label>Email
-    <input type="email" name="email" required autofocus>
+    <input type="email" name="email" required autofocus placeholder="you@example.com">
   </label>
-  <button type="submit">Send code</button>
+  <button type="submit">Send code →</button>
 </form>
+
+<p class="lede"><a href="/">← Back to home</a></p>
 
 <%- include('partials/footer') %>
