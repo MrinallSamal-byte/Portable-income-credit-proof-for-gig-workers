@@ -1,6 +1,5 @@
 const path = require('node:path');
 const { recognize } = require('tesseract.js');
-const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.mjs');
 
 // pdfjs-dist directly, not pdf-parse: pdf-parse v2 unconditionally requires
 // @napi-rs/canvas (a native binary) just to expose a getText() we never
@@ -12,11 +11,24 @@ const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.mjs');
 // rendering needs it, which this app never does) -- verified: `npm install`
 // pulls it in as an optionalDependency, but requiring pdfjs-dist without it
 // present just logs warnings, doesn't throw.
+//
+// pdfjs-dist only ships an ESM build, loaded here via dynamic import() rather
+// than require() -- require()-ing an ESM file only works on newer Node
+// versions with require(esm) support, and a serverless platform's actual
+// runtime Node version isn't guaranteed to be the one used in local dev.
+// import() works from CJS on every Node version this app supports.
+let pdfjsLibPromise;
+function loadPdfjs() {
+  if (!pdfjsLibPromise) pdfjsLibPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
+  return pdfjsLibPromise;
+}
+
 const STANDARD_FONT_DATA_URL = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts') + path.sep;
 
 const MIN_PDF_TEXT_LENGTH = 20;
 
 async function extractPdfText(buffer) {
+  const pdfjsLib = await loadPdfjs();
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer), standardFontDataUrl: STANDARD_FONT_DATA_URL }).promise;
   let text = '';
   for (let i = 1; i <= pdf.numPages; i++) {
