@@ -1,0 +1,25 @@
+{
+  "name": "portable-incomecredit-proof-for-gig-workers",
+  "version": "1.0.0",
+  "description": "Portable, verifiable income & credit proof for gig workers across platforms",
+  "main": "server.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "ejs": "^6.0.1",
+    "express": "^5.2.1",
+    "multer": "^2.2.0",
+    "pdf-parse": "^2.4.5",
+    "pdfkit": "^0.19.1",
+    "tesseract.js": "^7.0.0"
+  }
+}

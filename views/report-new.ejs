@@ -1,0 +1,16 @@
+<%- include('partials/header', { title: 'Generate report', worker }) %>
+
+<h1>Generate an income &amp; credit proof report</h1>
+<p class="lede">Leave the dates blank to include everything on file. The report bundles every source statement with a verification hash a lender can check.</p>
+
+<form method="post" action="/report/new" class="card">
+  <label>From (upload date, optional)
+    <input type="date" name="period_start">
+  </label>
+  <label>To (upload date, optional)
+    <input type="date" name="period_end">
+  </label>
+  <button type="submit">Generate report</button>
+</form>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,20 @@
+<%- include('partials/header', { title: 'Create your profile' }) %>
+
+<h1>Set up your income record</h1>
+<p class="lede">This is your own portable earnings profile — no password, just a name and phone number so lenders can see whose income this is. It's <a href="/about">not a bank login</a>.</p>
+
+<% if (typeof error !== 'undefined' && error) { %>
+  <p class="error"><%= error %></p>
+<% } %>
+
+<form method="post" action="/profile/new" class="card">
+  <label>Full name
+    <input type="text" name="name" required maxlength="120">
+  </label>
+  <label>Phone number
+    <input type="tel" name="phone" required maxlength="20" pattern="[0-9+\-\s]{6,20}">
+  </label>
+  <button type="submit">Create my income record</button>
+</form>
+
+<%- include('partials/footer') %>

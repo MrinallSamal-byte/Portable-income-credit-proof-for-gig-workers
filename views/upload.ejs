@@ -1,0 +1,24 @@
+<%- include('partials/header', { title: 'Add earnings', worker }) %>
+
+<h1>Add an earnings statement</h1>
+<p class="lede">Upload a screenshot (PNG/JPG) or a PDF of your earnings summary from the app. We'll read it automatically — you'll get a chance to check and correct everything before it's saved.</p>
+
+<% if (typeof error !== 'undefined' && error) { %>
+  <p class="error"><%= error %></p>
+<% } %>
+
+<form method="post" action="/upload" enctype="multipart/form-data" class="card">
+  <label>Platform
+    <select name="platform" required>
+      <% platforms.forEach(p => { %>
+        <option value="<%= p.key %>"><%= p.label %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label>Screenshot or PDF
+    <input type="file" name="file" accept="image/png,image/jpeg,application/pdf" required>
+  </label>
+  <button type="submit">Upload &amp; extract</button>
+</form>
+
+<%- include('partials/footer') %>

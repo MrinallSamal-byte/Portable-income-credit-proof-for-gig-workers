@@ -1,0 +1,31 @@
+<%- include('partials/header', { title: 'Verify report' }) %>
+
+<h1>Report verification</h1>
+
+<div class="card">
+  <p>Report ID: <code><%= result.report.id %></code></p>
+  <p>Worker: <%= result.canonicalRecord.worker.name %></p>
+  <p>Stored SHA-256: <code><%= result.report.hash %></code></p>
+</div>
+
+<p class="<%= result.hashMatchesStoredRecord ? 'ok' : 'error' %>">
+  <%= result.hashMatchesStoredRecord ? '✓ Report record matches its stored hash.' : '✗ Report record does not match its stored hash — it may have been altered.' %>
+</p>
+
+<p class="<%= result.sourceRecordsUnchanged ? 'ok' : 'error' %>">
+  <%= result.sourceRecordsUnchanged
+      ? '✓ All source earnings records are unchanged since this report was generated.'
+      : '✗ Some source earnings records have changed since this report was generated:' %>
+</p>
+
+<% if (!result.sourceRecordsUnchanged) { %>
+  <ul>
+    <% result.sourceIssues.forEach(issue => { %>
+      <li><%= issue.id.slice(0, 8) %>: <%= issue.issue %></li>
+    <% }) %>
+  </ul>
+<% } %>
+
+<p class="lede">This checks internal consistency against this app's own records. It is not a third-party cryptographic signature — that level of assurance is what Account Aggregator (bank-attested) data will add in Phase 2.</p>
+
+<%- include('partials/footer') %>

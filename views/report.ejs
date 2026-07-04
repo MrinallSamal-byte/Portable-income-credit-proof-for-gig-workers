@@ -1,0 +1,37 @@
+<%- include('partials/header', { title: 'Income report', worker }) %>
+
+<h1>Income &amp; credit proof report</h1>
+<p class="badge">Verification level: Self-reported, OCR-assisted (Manual Upload MVP)</p>
+
+<div class="card">
+  <p><strong><%= worker.name %></strong> &middot; <%= worker.phone %></p>
+  <p>Period: <%= report.period_start || 'all time' %> to <%= report.period_end || 'present' %></p>
+  <p>Total: Rs <%= aggregateData.totalAmount.toLocaleString('en-IN') %></p>
+  <p>Report ID: <code><%= report.id %></code></p>
+  <p>Generated: <%= report.created_at %></p>
+</div>
+
+<p>
+  <a href="/report/<%= report.id %>/pdf">Download PDF</a>
+  &middot;
+  <a href="/report/<%= report.id %>/verify">Verify this report</a>
+</p>
+
+<h2>Source records included</h2>
+<table class="records">
+  <thead><tr><th>Platform</th><th>Amount</th><th>Period</th><th>Verification</th></tr></thead>
+  <tbody>
+    <% canonicalRecord.earnings.forEach(e => { %>
+      <tr>
+        <td><%= platformLabel(e.platform) %></td>
+        <td><%= e.amount != null ? 'Rs ' + e.amount.toLocaleString('en-IN') : '—' %></td>
+        <td><%= e.period_label || '—' %></td>
+        <td><%= e.verification_method %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+
+<p class="hash">SHA-256: <code><%= report.hash %></code></p>
+
+<%- include('partials/footer') %>
