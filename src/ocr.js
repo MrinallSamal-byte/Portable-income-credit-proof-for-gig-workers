@@ -1,4 +1,3 @@
-const path = require('node:path');
 const { recognize } = require('tesseract.js');
 
 // pdfjs-dist directly, not pdf-parse: pdf-parse v2 unconditionally requires
@@ -23,13 +22,17 @@ function loadPdfjs() {
   return pdfjsLibPromise;
 }
 
-const STANDARD_FONT_DATA_URL = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts') + path.sep;
-
 const MIN_PDF_TEXT_LENGTH = 20;
 
+// No standardFontDataUrl: it's only needed for precise glyph metrics on
+// non-embedded standard fonts, which doesn't affect getTextContent()'s output
+// for our purposes (confirmed) -- and resolving pdfjs-dist's package.json to
+// build that path is exactly the kind of require.resolve() Vercel's function
+// bundler doesn't reliably trace/include (confirmed via runtime logs:
+// "Cannot find module 'pdfjs-dist/package.json'" crashed every invocation).
 async function extractPdfText(buffer) {
   const pdfjsLib = await loadPdfjs();
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer), standardFontDataUrl: STANDARD_FONT_DATA_URL }).promise;
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
   let text = '';
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
