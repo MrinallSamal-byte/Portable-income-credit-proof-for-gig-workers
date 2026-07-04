@@ -30,6 +30,8 @@
   <button type="submit">Save</button>
 </form>
 
+<p><a href="/earnings/<%= earning.id %>/file">View original upload</a></p>
+
 <details class="raw-text">
   <summary>Raw text we read from your file</summary>
   <pre><%= earning.raw_text || '(nothing extracted)' %></pre>

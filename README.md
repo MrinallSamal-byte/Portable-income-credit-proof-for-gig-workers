@@ -27,39 +27,94 @@ the running app for the fuller pitch.
 5. The worker generates a report for any date range: a canonical JSON snapshot of the included
    records, SHA-256 hashed, rendered as a downloadable, shareable PDF.
 6. Anyone with the report link (a lender) can view it and hit "Verify" to check (a) the report
-   record itself hasn't been altered, and (b) none of the underlying earnings rows it cites have
-   been edited since the report was generated.
+   record itself hasn't been altered, and (b) — if they're signed in as the report's owner —
+   whether the underlying earnings rows it cites have been edited since generation.
 
 ## Architecture
 
 ```
-server.js              Express app, routes, session cookie
-src/db.js               node:sqlite (stdlib) — workers, earnings, reports
-src/ocr.js               tesseract.js (images) / pdf-parse (text PDFs)
-src/llm.js               optional LLM field extraction (Groq) — falls back to src/parsers/
-src/parsers/             per-platform regex extraction (swiggy, ola, urban_company, generic)
-src/report.js            canonical JSON, SHA-256 hashing, aggregation, PDF rendering, verification
-src/aa/connector.js       Phase 2 stub — Account Aggregator integration roadmap
-src/session.js            cookie-based worker identity (no password — see Limitations)
-views/, public/           EJS templates + plain CSS, no frontend build step
+server.js              Express app, routes, sign-in flow
+api/index.js             Vercel serverless entrypoint (re-exports server.js)
+src/supabaseClient.js     fresh Supabase JS client per call (never a shared singleton — see below)
+src/auth.js               cookie session (access/refresh tokens), requireAuth/requireWorker middleware
+src/db.js                 Postgres queries via supabase-js, RLS-scoped to the caller's own session
+src/storage.js            Supabase Storage (private bucket, folder-per-worker RLS)
+src/ocr.js                tesseract.js (images) / pdf-parse (text PDFs)
+src/llm.js                optional LLM field extraction (Groq) — falls back to src/parsers/
+src/parsers/              per-platform regex extraction (swiggy, ola, urban_company, generic)
+src/report.js             canonical JSON, SHA-256 hashing, aggregation, PDF rendering, verification
+src/aa/connector.js        Phase 2 stub — Account Aggregator integration roadmap
+views/, public/            EJS templates + plain CSS, no frontend build step
 ```
 
-No native/build-dependent packages: `node:sqlite` is Node's built-in SQLite (Node 22.5+),
-`tesseract.js` runs its OCR engine in WASM (no system Tesseract install needed).
+Data lives entirely in Supabase (Postgres + Storage + Auth) — there's no local disk state, which
+is what makes this deployable to a serverless platform like Vercel at all.
+
+## Backend: Supabase
+
+Tables (`workers`, `earnings`, `reports`) live in `public`, RLS enabled on all three, keyed to
+`auth.uid()`. `workers.id` references `auth.users(id)` directly (one profile row per signed-in
+user). `reports` has a public-read policy (`to authenticated, anon using (true)`) — that's the
+"shareable by link" model: the report id is an unguessable UUID, same trust model as handing
+someone a PDF. `earnings` has no anon policy, so the deeper "did the source data change"
+verification check only runs when the viewer is signed in as that report's owner (see
+`src/report.js`'s `checkSourceRecords` option) — otherwise RLS would make every row look
+"deleted" to an anonymous viewer, a false tamper signal.
+
+Uploaded screenshots/PDFs go to a private Storage bucket (`earnings-uploads`) at
+`<worker_id>/<earning_id>.<ext>`; the RLS policy checks that leading path segment against
+`auth.uid()`.
+
+The app never uses a `service_role` key — every query runs as the signed-in user via their own
+JWT, so Postgres RLS is the actual enforcement layer, not application code bypassing it.
+
+## Auth
+
+Email OTP via Supabase Auth (passwordless) — no separate password to manage or leak. Two
+one-time setup steps in the Supabase dashboard (Authentication) are required for sign-in to work:
+
+1. **URL Configuration → Redirect URLs**: add `http://localhost:3000/auth/callback` for local
+   dev, and your deployed URL's `/auth/callback` once hosted. Supabase only allows redirects to
+   URLs on this list.
+2. *(Optional)* **Email Templates → Magic Link**: add `{{ .Token }}` to the template if you want
+   the "enter a 6-digit code" flow to show a real code. Without this step, sign-in still works
+   fully — clicking the emailed link is the default path (see `views/auth-callback.ejs`), and
+   needs no template changes.
+
+Set `APP_URL` in `.env` (defaults to `http://localhost:3000`) so the emailed link points back at
+your own app.
 
 ## Running it
 
-Requires Node 22.5 or newer (built-in `node:sqlite`).
-
 ```
 npm install
+cp .env.example .env   # fill in SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY from your project's API settings
 npm start
 ```
 
-Open http://localhost:3000 — it'll prompt you to create a worker profile (name + phone, no
-password), then you can upload earnings statements and generate a report.
+Open http://localhost:3000 — sign in with your email (a one-time code/link is sent), fill in
+name + phone once, then upload earnings statements and generate a report.
 
-### LLM-assisted extraction (optional)
+## Deploying to Vercel
+
+The app has no local-disk dependency (data is in Supabase), so it deploys as-is:
+
+```
+vercel
+```
+
+`vercel.json` routes all traffic through `api/index.js`, which just re-exports the Express app.
+Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `APP_URL` (your Vercel deployment URL), and
+optionally `GROQ_API_KEY` as environment variables in the Vercel project settings — `.env` isn't
+deployed (it's gitignored). Add `<your-vercel-url>/auth/callback` to the Supabase redirect URL
+allow-list (see Auth above) once you know the deployed URL.
+
+Note: Vercel functions cap request bodies at 4.5 MB, so the upload limit here is set to 4 MB
+(`server.js`) — comfortably enough for a screenshot or a text-based PDF statement, but if you
+ever need to accept larger files, route uploads directly to Supabase Storage from the browser
+instead of proxying them through the function.
+
+## LLM-assisted extraction (optional)
 
 Copy `.env.example` to `.env` and set `GROQ_API_KEY` to enable it — get a free key at
 [console.groq.com](https://console.groq.com). Without it, the app still works fully, using the
@@ -73,12 +128,19 @@ chain — see `src/llm.js`).
 npm test
 ```
 
-Runs on Node's built-in test runner (`node:test`) — no test framework dependency. Covers
-parser extraction per platform, OCR/PDF-text wiring (including a real OCR pass against a
-checked-in fixture image), LLM response validation/coercion (offline — no network calls in the
-suite), hash determinism, aggregation math, PDF rendering, and — the important one — that
-editing a source earnings record after a report is generated is detected by
-`/report/:id/verify`.
+Runs on Node's built-in test runner (`node:test`) — no test framework dependency, no network
+calls. `src/db.js` and `src/report.js`'s DB-touching functions all take the Supabase client as
+their first argument, so tests inject `test/fakeSupabase.js` — a minimal in-memory stand-in
+scoped to exactly the query shapes this app uses (select/insert/update + eq/gte/lte/order) — to
+test our own query logic (filters, allowed-field patching, malformed-id handling) without a live
+connection. Coverage includes parser extraction per platform, OCR/PDF-text wiring (a real OCR
+pass against a checked-in fixture image), LLM response validation, hash determinism, aggregation
+math, PDF rendering, and — the important one — that editing a source earnings record after a
+report is generated is detected by `/report/:id/verify`.
+
+RLS policies themselves are verified separately, live, via SQL role/claim simulation
+(`set local role authenticated; set local request.jwt.claims = ...`) during development — not
+part of the automated suite, since that needs a live Supabase connection.
 
 ## Verification model — what "verified" means today
 
@@ -89,10 +151,8 @@ app's own database. It proves the record hasn't quietly changed since generation
 adds in Phase 2. Reports are labeled "Self-reported, OCR-assisted" so lenders read the trust
 level correctly.
 
-## Known limitations (deliberate MVP scope, see `ponytail:` comments in code)
+## Known limitations (deliberate scope, see `ponytail:` comments in code)
 
-- No password auth — a worker's cookie is their identity. Fine for a single-user demo; a real
-  deployment needs real auth (or gets identity assurance for free from AA consent in Phase 2).
 - Scanned/image-only PDFs aren't rasterized and OCR'd — only text-based PDFs and image
   screenshots are supported. A scanned PDF gets a friendly "fill this in manually" prompt.
 - Monthly aggregation buckets by upload date, not a normalized pay-period calendar (the OCR'd
@@ -100,8 +160,11 @@ level correctly.
 - Field extraction (LLM or regex fallback) is best-effort and platform layouts/phrasing vary —
   hence the mandatory review/correction step before anything is saved.
 - No retry/backoff on the Groq call — one timeout or rate-limit and it silently falls back to
-  regex for that upload. Fine for a demo; a production version would want to surface that to
-  the worker rather than silently degrading.
+  regex for that upload. Fine for now; surfacing that to the worker explicitly (rather than
+  silently degrading) would be a reasonable follow-up.
+- Session cookies aren't rotated/short-lived beyond what Supabase's access token expiry already
+  gives (~1 hour, auto-refreshed via the refresh token). Fine for this app's risk profile; a
+  stricter deployment might add shorter-lived cookies or session revocation checks.
 
 ## Roadmap: Account Aggregator (Phase 2)
 

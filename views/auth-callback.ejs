@@ -1,0 +1,38 @@
+<%- include('partials/header', { title: 'Signing you in...' }) %>
+
+<h1>Signing you in&hellip;</h1>
+<p class="lede" id="status">Just a moment.</p>
+
+<script>
+  (function () {
+    var statusEl = document.getElementById('status');
+    var params = new URLSearchParams(window.location.hash.slice(1));
+    var access_token = params.get('access_token');
+    var refresh_token = params.get('refresh_token');
+    var errorDescription = params.get('error_description');
+
+    if (errorDescription) {
+      statusEl.textContent = decodeURIComponent(errorDescription.replace(/\+/g, ' '));
+      return;
+    }
+    if (!access_token || !refresh_token) {
+      statusEl.textContent = 'No sign-in link data found. Please request a new code from the login page.';
+      return;
+    }
+
+    fetch('/auth/callback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ access_token: access_token, refresh_token: refresh_token }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        window.location.replace(data.redirect || '/dashboard');
+      })
+      .catch(function () {
+        statusEl.textContent = 'Something went wrong signing you in. Please try again from the login page.';
+      });
+  })();
+</script>
+
+<%- include('partials/footer') %>

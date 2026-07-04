@@ -1,144 +1,87 @@
-const path = require('node:path');
-const fs = require('node:fs');
-const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
+// Every function takes the caller's request-scoped Supabase client (see
+// src/auth.js) so queries run as that user and are RLS-scoped to their own
+// rows -- there is no service-role bypass anywhere in this app.
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Overridable so tests can point at an isolated/in-memory database.
-const DB_PATH = process.env.GIG_DB_PATH || path.join(DATA_DIR, 'gig_income.db');
-const db = new DatabaseSync(DB_PATH);
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS workers (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    phone TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS earnings (
-    id TEXT PRIMARY KEY,
-    worker_id TEXT NOT NULL,
-    platform TEXT NOT NULL,
-    amount REAL,
-    period_label TEXT,
-    orders_count INTEGER,
-    payout_date TEXT,
-    source_filename TEXT,
-    source_hash TEXT,
-    stored_path TEXT,
-    raw_text TEXT,
-    verification_method TEXT NOT NULL DEFAULT 'manual_ocr',
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS reports (
-    id TEXT PRIMARY KEY,
-    worker_id TEXT NOT NULL,
-    period_start TEXT,
-    period_end TEXT,
-    canonical_json TEXT NOT NULL,
-    hash TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-`);
-
-function newId() {
-  return crypto.randomUUID();
+// Route params (:id) are user-controlled strings, not guaranteed to be
+// well-formed UUIDs -- a malformed value would otherwise reach Postgres as an
+// invalid uuid literal and throw a 500 instead of a clean "not found".
+function isUuid(value) {
+  return typeof value === 'string' && UUID_RE.test(value);
 }
 
-function createWorker({ name, phone }) {
-  const id = newId();
-  const created_at = new Date().toISOString();
-  db.prepare('INSERT INTO workers (id, name, phone, created_at) VALUES (?, ?, ?, ?)')
-    .run(id, name, phone, created_at);
-  return { id, name, phone, created_at };
+async function createWorkerProfile(supabase, { id, name, phone }) {
+  const { data, error } = await supabase.from('workers').insert({ id, name, phone }).select().single();
+  if (error) throw error;
+  return data;
 }
 
-function getWorker(id) {
-  return db.prepare('SELECT * FROM workers WHERE id = ?').get(id) || null;
+async function getWorker(supabase, id) {
+  if (!isUuid(id)) return null;
+  const { data, error } = await supabase.from('workers').select().eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
-function createEarning(fields) {
-  const id = newId();
-  const created_at = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO earnings (
-      id, worker_id, platform, amount, period_label,
-      orders_count, payout_date, source_filename, source_hash, stored_path, raw_text,
-      verification_method, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    id, fields.worker_id, fields.platform, fields.amount ?? null,
-    fields.period_label ?? null,
-    fields.orders_count ?? null, fields.payout_date ?? null,
-    fields.source_filename ?? null, fields.source_hash ?? null, fields.stored_path ?? null, fields.raw_text ?? null,
-    fields.verification_method || 'manual_ocr', created_at
-  );
-  return getEarning(id);
+async function createEarning(supabase, fields) {
+  const { data, error } = await supabase.from('earnings').insert(fields).select().single();
+  if (error) throw error;
+  return data;
 }
 
-function getEarning(id) {
-  return db.prepare('SELECT * FROM earnings WHERE id = ?').get(id) || null;
+async function getEarning(supabase, id) {
+  if (!isUuid(id)) return null;
+  const { data, error } = await supabase.from('earnings').select().eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
-function setEarningStoredPath(id, storedPath) {
-  db.prepare('UPDATE earnings SET stored_path = ? WHERE id = ?').run(storedPath, id);
-  return getEarning(id);
+async function setEarningStoredPath(supabase, id, storedPath) {
+  const { data, error } = await supabase.from('earnings').update({ stored_path: storedPath }).eq('id', id).select().single();
+  if (error) throw error;
+  return data;
 }
 
-function updateEarning(id, fields) {
+async function updateEarning(supabase, id, fields) {
   const allowed = ['platform', 'amount', 'period_label', 'orders_count', 'payout_date'];
-  const sets = [];
-  const values = [];
-  for (const key of allowed) {
-    if (key in fields) {
-      sets.push(`${key} = ?`);
-      values.push(fields[key]);
-    }
-  }
-  if (sets.length === 0) return getEarning(id);
-  values.push(id);
-  db.prepare(`UPDATE earnings SET ${sets.join(', ')} WHERE id = ?`).run(...values);
-  return getEarning(id);
+  const patch = {};
+  for (const key of allowed) if (key in fields) patch[key] = fields[key];
+  const { data, error } = await supabase.from('earnings').update(patch).eq('id', id).select().single();
+  if (error) throw error;
+  return data;
 }
 
 // periodStart/periodEnd filter by upload date (created_at), not by the
 // worker's actual pay period — see README "Known limitations".
-function listEarningsForWorker(workerId, { periodStart, periodEnd } = {}) {
-  let query = 'SELECT * FROM earnings WHERE worker_id = ?';
-  const params = [workerId];
-  if (periodStart) {
-    query += ' AND created_at >= ?';
-    params.push(`${periodStart}T00:00:00.000Z`);
-  }
-  if (periodEnd) {
-    query += ' AND created_at <= ?';
-    params.push(`${periodEnd}T23:59:59.999Z`);
-  }
-  query += ' ORDER BY created_at DESC';
-  return db.prepare(query).all(...params);
+async function listEarningsForWorker(supabase, workerId, { periodStart, periodEnd } = {}) {
+  let query = supabase.from('earnings').select().eq('worker_id', workerId);
+  if (periodStart) query = query.gte('created_at', `${periodStart}T00:00:00.000Z`);
+  if (periodEnd) query = query.lte('created_at', `${periodEnd}T23:59:59.999Z`);
+  const { data, error } = await query.order('created_at', { ascending: false });
+  if (error) throw error;
+  return data;
 }
 
-function createReport({ worker_id, period_start, period_end, canonical_json, hash }) {
-  const id = newId();
-  const created_at = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO reports (id, worker_id, period_start, period_end, canonical_json, hash, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(id, worker_id, period_start ?? null, period_end ?? null, canonical_json, hash, created_at);
-  return getReport(id);
+async function createReport(supabase, { worker_id, period_start, period_end, canonical_json, hash }) {
+  const { data, error } = await supabase
+    .from('reports')
+    .insert({ worker_id, period_start: period_start || null, period_end: period_end || null, canonical_json, hash })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
 }
 
-function getReport(id) {
-  return db.prepare('SELECT * FROM reports WHERE id = ?').get(id) || null;
+async function getReport(supabase, id) {
+  if (!isUuid(id)) return null;
+  const { data, error } = await supabase.from('reports').select().eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 module.exports = {
-  db,
-  createWorker,
+  createWorkerProfile,
   getWorker,
   createEarning,
   getEarning,

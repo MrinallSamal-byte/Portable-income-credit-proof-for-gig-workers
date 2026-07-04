@@ -53,7 +53,7 @@ function aggregate(earnings) {
   let totalAmount = 0;
 
   for (const e of earnings) {
-    const amount = e.amount || 0;
+    const amount = Number(e.amount) || 0;
     totalAmount += amount;
 
     if (!byPlatform[e.platform]) byPlatform[e.platform] = { amount: 0, count: 0 };
@@ -67,10 +67,10 @@ function aggregate(earnings) {
   return { totalAmount, byPlatform, byMonth };
 }
 
-function generateReport({ worker, earnings, periodStart, periodEnd }) {
+async function generateReport(supabase, { worker, earnings, periodStart, periodEnd }) {
   const canonicalRecord = buildCanonicalRecord({ worker, earnings, periodStart, periodEnd });
   const { json, hash } = computeHash(canonicalRecord);
-  const report = db.createReport({
+  const report = await db.createReport(supabase, {
     worker_id: worker.id,
     period_start: periodStart || null,
     period_end: periodEnd || null,
@@ -83,17 +83,28 @@ function generateReport({ worker, earnings, periodStart, periodEnd }) {
 // Two independent checks:
 //  1. Has the stored report row itself been altered since it was written?
 //  2. Have any of the underlying earnings rows it cites been edited/deleted since?
-function verifyReport(reportId) {
-  const report = db.getReport(reportId);
+//
+// Check 2 needs read access to `earnings`, which RLS restricts to the owning
+// worker -- an anonymous lender's client can't distinguish "row deleted" from
+// "row not visible to me" via RLS, so running it for anyone but the owner
+// would produce a false "tampered" signal on every single report. Callers
+// pass checkSourceRecords: true only when the caller IS the report's owner
+// (see server.js) -- anyone else just gets the (still meaningful) hash check.
+async function verifyReport(supabase, reportId, { checkSourceRecords = false } = {}) {
+  const report = await db.getReport(supabase, reportId);
   if (!report) return null;
 
   const canonicalRecord = JSON.parse(report.canonical_json);
   const { hash: recomputedHash } = computeHash(canonicalRecord);
   const hashMatchesStoredRecord = recomputedHash === report.hash;
 
+  if (!checkSourceRecords) {
+    return { report, canonicalRecord, hashMatchesStoredRecord, sourceCheckPerformed: false, sourceRecordsUnchanged: null, sourceIssues: [] };
+  }
+
   const sourceIssues = [];
   for (const snapshot of canonicalRecord.earnings) {
-    const current = db.getEarning(snapshot.id);
+    const current = await db.getEarning(supabase, snapshot.id);
     if (!current) {
       sourceIssues.push({ id: snapshot.id, issue: 'source record deleted' });
       continue;
@@ -109,6 +120,7 @@ function verifyReport(reportId) {
     report,
     canonicalRecord,
     hashMatchesStoredRecord,
+    sourceCheckPerformed: true,
     sourceRecordsUnchanged: sourceIssues.length === 0,
     sourceIssues,
   };

@@ -1,0 +1,17 @@
+<%- include('partials/header', { title: 'Sign in' }) %>
+
+<h1>Sign in</h1>
+<p class="lede">Enter your email — we'll send you a one-time code, no password needed.</p>
+
+<% if (typeof error !== 'undefined' && error) { %>
+  <p class="error"><%= error %></p>
+<% } %>
+
+<form method="post" action="/login" class="card">
+  <label>Email
+    <input type="email" name="email" required autofocus>
+  </label>
+  <button type="submit">Send code</button>
+</form>
+
+<%- include('partials/footer') %>

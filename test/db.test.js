@@ -1,30 +1,47 @@
-process.env.GIG_DB_PATH = ':memory:';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { db, createWorker, createEarning, listEarningsForWorker } = require('../src/db');
+const crypto = require('node:crypto');
+const { createFakeSupabase } = require('./fakeSupabase');
+const db = require('../src/db');
 
-test('listEarningsForWorker filters by upload date range', () => {
-  const worker = createWorker({ name: 'Date Filter Test', phone: '1234500000' });
-  const inRange = createEarning({ worker_id: worker.id, platform: 'swiggy', amount: 100 });
-  const outOfRange = createEarning({ worker_id: worker.id, platform: 'ola', amount: 200 });
-
-  // Backdate the second record outside the query window (created_at is set
-  // internally by createEarning, so rewrite it directly for the test).
-  db.prepare('UPDATE earnings SET created_at = ? WHERE id = ?').run('2020-01-01T00:00:00.000Z', outOfRange.id);
+test('listEarningsForWorker filters by upload date range', async () => {
+  const supabase = createFakeSupabase();
+  const worker = await db.createWorkerProfile(supabase, { id: crypto.randomUUID(), name: 'Date Filter Test', phone: '1234500000' });
+  const inRange = await db.createEarning(supabase, { worker_id: worker.id, platform: 'swiggy', amount: 100 });
+  const outOfRange = await db.createEarning(supabase, { worker_id: worker.id, platform: 'ola', amount: 200 });
+  outOfRange.created_at = '2020-01-01T00:00:00.000Z';
 
   const today = new Date().toISOString().slice(0, 10);
-  const results = listEarningsForWorker(worker.id, { periodStart: today, periodEnd: today });
+  const results = await db.listEarningsForWorker(supabase, worker.id, { periodStart: today, periodEnd: today });
 
   assert.equal(results.length, 1);
   assert.equal(results[0].id, inRange.id);
 });
 
-test('listEarningsForWorker with no date range returns everything', () => {
-  const worker = createWorker({ name: 'No Filter Test', phone: '1234500001' });
-  createEarning({ worker_id: worker.id, platform: 'swiggy', amount: 100 });
-  createEarning({ worker_id: worker.id, platform: 'ola', amount: 200 });
+test('listEarningsForWorker with no date range returns everything', async () => {
+  const supabase = createFakeSupabase();
+  const worker = await db.createWorkerProfile(supabase, { id: crypto.randomUUID(), name: 'No Filter Test', phone: '1234500001' });
+  await db.createEarning(supabase, { worker_id: worker.id, platform: 'swiggy', amount: 100 });
+  await db.createEarning(supabase, { worker_id: worker.id, platform: 'ola', amount: 200 });
 
-  const results = listEarningsForWorker(worker.id);
+  const results = await db.listEarningsForWorker(supabase, worker.id);
   assert.equal(results.length, 2);
+});
+
+test('updateEarning only patches allowed fields', async () => {
+  const supabase = createFakeSupabase();
+  const worker = await db.createWorkerProfile(supabase, { id: crypto.randomUUID(), name: 'Update Test', phone: '1234500002' });
+  const earning = await db.createEarning(supabase, { worker_id: worker.id, platform: 'swiggy', amount: 100 });
+
+  const updated = await db.updateEarning(supabase, earning.id, { amount: 250, worker_id: 'someone-else', not_a_real_column: 'x' });
+  assert.equal(updated.amount, 250);
+  assert.equal(updated.worker_id, worker.id, 'worker_id must not be patchable via updateEarning');
+  assert.equal(updated.not_a_real_column, undefined);
+});
+
+test('getEarning/getReport/getWorker return null (not a DB error) for a malformed id', async () => {
+  const supabase = createFakeSupabase();
+  assert.equal(await db.getEarning(supabase, 'not-a-uuid'), null);
+  assert.equal(await db.getReport(supabase, 'not-a-uuid'), null);
+  assert.equal(await db.getWorker(supabase, 'not-a-uuid'), null);
 });
