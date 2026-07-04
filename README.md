@@ -15,7 +15,7 @@ the running app for the fuller pitch.
 
 1. Worker uploads a screenshot (PNG/JPG) or PDF of an earnings summary from any platform.
 2. The app extracts text automatically — OCR (`tesseract.js`) for images, direct text
-   extraction (`pdf-parse`) for text-based PDFs — then pulls out amount, period, order/trip
+   extraction (`pdfjs-dist`) for text-based PDFs — then pulls out amount, period, order/trip
    count, and payout date. If `GROQ_API_KEY` is set (see `.env.example`), an LLM
    (`openai/gpt-oss-120b` via Groq) does this extraction from the OCR'd text; otherwise it
    falls back to platform-tuned regex heuristics (`src/parsers/`). Either way, only text ever
@@ -39,7 +39,7 @@ src/supabaseClient.js     fresh Supabase JS client per call (never a shared sing
 src/auth.js               cookie session (access/refresh tokens), requireAuth/requireWorker middleware
 src/db.js                 Postgres queries via supabase-js, RLS-scoped to the caller's own session
 src/storage.js            Supabase Storage (private bucket, folder-per-worker RLS)
-src/ocr.js                tesseract.js (images) / pdf-parse (text PDFs)
+src/ocr.js                tesseract.js (images) / pdfjs-dist (text PDFs)
 src/llm.js                optional LLM field extraction (Groq) — falls back to src/parsers/
 src/parsers/              per-platform regex extraction (swiggy, ola, urban_company, generic)
 src/report.js             canonical JSON, SHA-256 hashing, aggregation, PDF rendering, verification
@@ -113,6 +113,17 @@ Note: Vercel functions cap request bodies at 4.5 MB, so the upload limit here is
 (`server.js`) — comfortably enough for a screenshot or a text-based PDF statement, but if you
 ever need to accept larger files, route uploads directly to Supabase Storage from the browser
 instead of proxying them through the function.
+
+**Watch out for native npm dependencies here.** The first deploy crashed with
+`FUNCTION_INVOCATION_FAILED` because `pdf-parse@2.x` unconditionally `require()`s
+`@napi-rs/canvas` — a platform-specific native binary — at module load, purely to expose a
+`getText()` method that never touched canvas at all. That native module didn't survive Vercel's
+function bundling, so the whole function crashed on cold start before Express even ran. Fixed by
+switching to `pdfjs-dist` directly (which degrades gracefully to text-only mode when its own
+optional canvas dependency is absent — `.npmrc`'s `omit=optional` makes sure it always is). If
+you add a new dependency later and it works locally but the deployed function crashes
+immediately, check for exactly this pattern first: `require()`-time native/platform-specific
+modules pulled in by something you only use for a small slice of its API.
 
 ## LLM-assisted extraction (optional)
 

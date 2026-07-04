@@ -1,28 +1,46 @@
+const path = require('node:path');
 const { recognize } = require('tesseract.js');
-const { PDFParse } = require('pdf-parse');
+const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.mjs');
+
+// pdfjs-dist directly, not pdf-parse: pdf-parse v2 unconditionally requires
+// @napi-rs/canvas (a native binary) just to expose a getText() we never
+// needed the canvas features of, and that native module doesn't reliably
+// survive Vercel's serverless function bundling -> FUNCTION_INVOCATION_FAILED
+// at cold start. pdf-parse v1 avoids that but its bundled parser is too old
+// to read PDFs from current pdfkit (confirmed: "bad XRef entry"). pdfjs-dist
+// tolerates a missing canvas package for pure text extraction (only page
+// rendering needs it, which this app never does) -- verified: `npm install`
+// pulls it in as an optionalDependency, but requiring pdfjs-dist without it
+// present just logs warnings, doesn't throw.
+const STANDARD_FONT_DATA_URL = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts') + path.sep;
 
 const MIN_PDF_TEXT_LENGTH = 20;
+
+async function extractPdfText(buffer) {
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer), standardFontDataUrl: STANDARD_FONT_DATA_URL }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map((item) => item.str).join(' ') + '\n';
+  }
+  return text.trim();
+}
 
 // ponytail: scanned/image-only PDFs aren't rasterized+OCR'd here (would need a
 // pdf-to-image renderer). Text-based PDFs (the common case for emailed
 // statements) and photo/screenshot uploads are the two supported paths.
 async function extractText(buffer, mimetype) {
   if (mimetype === 'application/pdf') {
-    const parser = new PDFParse({ data: buffer });
-    try {
-      const result = await parser.getText();
-      const text = (result.text || '').trim();
-      if (text.length < MIN_PDF_TEXT_LENGTH) {
-        return {
-          text,
-          method: 'pdf-text',
-          warning: 'This PDF has little to no extractable text (likely a scanned image). Please fill the fields in manually below, or upload a screenshot instead.',
-        };
-      }
-      return { text, method: 'pdf-text', warning: null };
-    } finally {
-      await parser.destroy();
+    const text = await extractPdfText(buffer);
+    if (text.length < MIN_PDF_TEXT_LENGTH) {
+      return {
+        text,
+        method: 'pdf-text',
+        warning: 'This PDF has little to no extractable text (likely a scanned image). Please fill the fields in manually below, or upload a screenshot instead.',
+      };
     }
+    return { text, method: 'pdf-text', warning: null };
   }
 
   if (mimetype.startsWith('image/')) {
