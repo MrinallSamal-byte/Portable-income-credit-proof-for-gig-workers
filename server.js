@@ -83,6 +83,16 @@ app.post('/login', async (req, res, next) => {
   }
 });
 
+// "Continue with Google" — Supabase's hosted OAuth flow, no email involved.
+// Google hands off to Supabase, which redirects back to /auth/callback with
+// tokens in the URL fragment — the exact same completion path the emailed
+// magic link uses, so no new callback handling is needed. Requires the Google
+// provider to be enabled in the Supabase dashboard (see README).
+app.get('/login/google', (req, res) => {
+  const redirectTo = encodeURIComponent(`${APP_URL}/auth/callback`);
+  res.redirect(`${process.env.SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`);
+});
+
 // Two ways to complete sign-in, both from the same signInWithOtp call above:
 //  1. Click the emailed link -> Supabase verifies it -> redirects here with
 //     tokens in the URL fragment -> views/auth-callback.ejs's inline script

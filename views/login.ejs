@@ -1,12 +1,16 @@
 <%- include('partials/header', { title: 'Sign in' }) %>
 
-<span class="eyebrow">Step 1 of 2</span>
+<span class="eyebrow">Sign in</span>
 <h1>Sign in</h1>
-<p class="lede">Enter your email — we'll send you a one-time code, no password needed.</p>
+<p class="lede">Use your Google account, or get a one-time code by email — no password either way.</p>
 
 <% if (typeof error !== 'undefined' && error) { %>
   <p class="error"><%= error %></p>
 <% } %>
+
+<p><a href="/login/google" class="btn" style="width: 100%; text-align: center; box-sizing: border-box;">Continue with Google</a></p>
+
+<p class="lede" style="text-align: center;">or</p>
 
 <form method="post" action="/login" class="card">
   <label>Email

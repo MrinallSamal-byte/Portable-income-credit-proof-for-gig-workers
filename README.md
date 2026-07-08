@@ -70,8 +70,20 @@ JWT, so Postgres RLS is the actual enforcement layer, not application code bypas
 
 ## Auth
 
-Email OTP via Supabase Auth (passwordless) — no separate password to manage or leak. Two
-one-time setup steps in the Supabase dashboard (Authentication) are required for sign-in to work:
+Two passwordless ways in, both via Supabase Auth (same session, same RLS enforcement):
+
+- **Sign in with Google** (`/login/google`) — Supabase's hosted OAuth flow; no email is sent, so
+  it works even when SMTP isn't configured. Enable it in the Supabase dashboard: Authentication →
+  Sign In / Providers → Google, with an OAuth client ID/secret from any Google Cloud project
+  (APIs & Services → Credentials → Create OAuth client ID → Web application, with
+  `https://<project-ref>.supabase.co/auth/v1/callback` as the authorized redirect URI).
+- **Email OTP** — a one-time code/link by email. Note: if the project has a custom SMTP server
+  configured in Supabase with bad credentials, the send fails with SMTP `535` ("Error sending
+  magic link email") — fix the credentials or disable custom SMTP to fall back to Supabase's
+  built-in (rate-limited, dev-grade) mailer.
+
+Two one-time setup steps in the Supabase dashboard (Authentication) are required for the email
+flow to work:
 
 1. **URL Configuration → Redirect URLs**: add `http://localhost:3000/auth/callback` for local
    dev, and your deployed URL's `/auth/callback` once hosted. Supabase only allows redirects to
