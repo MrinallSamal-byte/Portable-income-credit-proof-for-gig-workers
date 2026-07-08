@@ -1,3 +1,4 @@
+const os = require('node:os');
 const { recognize } = require('tesseract.js');
 
 // pdfjs-dist directly, not pdf-parse: pdf-parse v2 unconditionally requires
@@ -59,7 +60,11 @@ async function extractText(buffer, mimetype) {
   }
 
   if (mimetype.startsWith('image/')) {
-    const { data } = await recognize(buffer, 'eng');
+    // cachePath: tesseract.js defaults its traineddata cache to cwd, which is
+    // read-only on serverless (write fails silently -> a full CDN re-download
+    // of eng.traineddata on EVERY upload). The OS temp dir is writable
+    // everywhere and persists across warm serverless invocations.
+    const { data } = await recognize(buffer, 'eng', { cachePath: os.tmpdir() });
     return { text: (data.text || '').trim(), method: 'tesseract-ocr', warning: null };
   }
 

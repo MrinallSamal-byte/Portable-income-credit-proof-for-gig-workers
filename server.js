@@ -245,7 +245,9 @@ app.post('/earnings/:id/review', requireWorker, async (req, res, next) => {
     const amount = req.body.amount === '' ? null : parseFloat(req.body.amount);
     const orders_count = req.body.orders_count === '' ? null : parseInt(req.body.orders_count, 10);
     await db.updateEarning(req.supabase, earning.id, {
-      platform: req.body.platform,
+      // The DB CHECK constraint rejects unknown platforms with a raw 500;
+      // keep the existing value instead when the posted one isn't valid.
+      platform: PLATFORM_KEYS.includes(req.body.platform) ? req.body.platform : earning.platform,
       amount: Number.isFinite(amount) ? amount : null,
       period_label: req.body.period_label || null,
       orders_count: Number.isFinite(orders_count) ? orders_count : null,
@@ -278,10 +280,14 @@ app.get('/report/new', requireWorker, (req, res) => {
   res.render('report-new', { worker: req.worker });
 });
 
+// reports.period_start/end are Postgres `date` columns and the values also
+// feed timestamp range filters — anything but YYYY-MM-DD would throw a raw 500.
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 app.post('/report/new', requireWorker, async (req, res, next) => {
   try {
-    const periodStart = req.body.period_start || null;
-    const periodEnd = req.body.period_end || null;
+    const periodStart = ISO_DATE_RE.test(req.body.period_start) ? req.body.period_start : null;
+    const periodEnd = ISO_DATE_RE.test(req.body.period_end) ? req.body.period_end : null;
     const earnings = await db.listEarningsForWorker(req.supabase, req.worker.id, { periodStart, periodEnd });
     const rpt = await report.generateReport(req.supabase, { worker: req.worker, earnings, periodStart, periodEnd });
     res.redirect(`/report/${rpt.id}`);

@@ -11,7 +11,11 @@ function parseCookies(req) {
   for (const pair of header.split(';')) {
     const idx = pair.indexOf('=');
     if (idx === -1) continue;
-    out[pair.slice(0, idx).trim()] = decodeURIComponent(pair.slice(idx + 1).trim());
+    // A malformed %-sequence in any cookie would otherwise throw and 500
+    // every page for that visitor until they clear cookies.
+    try {
+      out[pair.slice(0, idx).trim()] = decodeURIComponent(pair.slice(idx + 1).trim());
+    } catch { /* skip undecodable cookie */ }
   }
   return out;
 }

@@ -45,7 +45,10 @@ async function extractFieldsViaLLM(text) {
     const data = await res.json();
     const content = data.choices?.[0]?.message?.content;
     if (!content) return null;
-    return coerceFields(JSON.parse(content));
+    const fields = coerceFields(JSON.parse(content));
+    // All-null means the LLM found nothing — let the regex parsers have a go
+    // instead of treating an empty result as the answer.
+    return Object.values(fields).every((v) => v === null) ? null : fields;
   } catch {
     return null;
   } finally {
