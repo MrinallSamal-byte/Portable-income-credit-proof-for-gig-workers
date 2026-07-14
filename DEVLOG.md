@@ -2,3 +2,4 @@
 
 - 2026-07-10: Small progress note: narrowed the next change down to a single file.
 - 2026-07-11: Quick pass over open items; moved the small doc improvements to the top of the list.
+- 2026-07-14: Small notes pass: jotted down a couple of spots where the docs could be clearer.
