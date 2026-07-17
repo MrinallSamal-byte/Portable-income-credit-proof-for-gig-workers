@@ -4,3 +4,4 @@
 - 2026-07-11: Quick pass over open items; moved the small doc improvements to the top of the list.
 - 2026-07-14: Small notes pass: jotted down a couple of spots where the docs could be clearer.
 - 2026-07-15: Short refamiliarisation pass after some time away from this project.
+- 2026-07-17: Confirmed the project still runs fine in the current environment.
