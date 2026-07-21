@@ -5,3 +5,4 @@
 - 2026-07-14: Small notes pass: jotted down a couple of spots where the docs could be clearer.
 - 2026-07-15: Short refamiliarisation pass after some time away from this project.
 - 2026-07-17: Confirmed the project still runs fine in the current environment.
+- 2026-07-21: Checked recent issues and bookmarked the ones that look quick to handle.
