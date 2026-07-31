@@ -7,3 +7,4 @@
 - 2026-07-17: Confirmed the project still runs fine in the current environment.
 - 2026-07-21: Checked recent issues and bookmarked the ones that look quick to handle.
 - 2026-07-28: Quick planning pass: broke the next bit of work into smaller steps.
+- 2026-07-31: Reviewed my todo list for this project and trimmed it down to the essentials.
