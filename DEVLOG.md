@@ -10,3 +10,4 @@
 - 2026-07-31: Reviewed my todo list for this project and trimmed it down to the essentials.
 - 2026-08-01: Looked at the examples again and wrote down one idea to make them clearer.
 - 2026-08-03: Short tidy-up of my personal notes for this repo.
+- 2026-08-05: Noted a couple of comments that could be worded better later.
