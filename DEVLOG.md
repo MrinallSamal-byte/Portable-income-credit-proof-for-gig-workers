@@ -11,3 +11,4 @@
 - 2026-08-01: Looked at the examples again and wrote down one idea to make them clearer.
 - 2026-08-03: Short tidy-up of my personal notes for this repo.
 - 2026-08-05: Noted a couple of comments that could be worded better later.
+- 2026-08-10: Did a quick read-through of the main entry points for context.
