@@ -13,3 +13,4 @@
 - 2026-08-05: Noted a couple of comments that could be worded better later.
 - 2026-08-10: Did a quick read-through of the main entry points for context.
 - 2026-09-29: Flagged a duplicate sentence in the docs for a future tidy-up.
+- 2026-10-06: Looked through the recent changes once more before moving on.
